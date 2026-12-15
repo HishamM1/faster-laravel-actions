@@ -42,6 +42,8 @@ class ActionManager
 
     protected string $designPatternsKey = '';
 
+    protected ?array $candidateDesignPatterns = null;
+
     protected int $backtraceLimit = 10;
 
     /** @var array<class-string, int> */
@@ -189,7 +191,15 @@ class ActionManager
             return $instance;
         }
 
-        if (! $designPattern = $this->identifyFromBacktrace($usedTraits, $frame, $this->getDesignPatternsMatchingClass($class, $usedTraits))) {
+        $this->candidateDesignPatterns = $this->getDesignPatternsMatchingClass($class, $usedTraits);
+
+        try {
+            $designPattern = $this->identifyFromBacktrace($usedTraits, $frame);
+        } finally {
+            $this->candidateDesignPatterns = null;
+        }
+
+        if (! $designPattern) {
             return $instance;
         }
 
@@ -209,9 +219,9 @@ class ActionManager
         }
     }
 
-    public function identifyFromBacktrace($usedTraits, ?BacktraceFrame &$frame = null, ?array $designPatterns = null): ?DesignPattern
+    public function identifyFromBacktrace($usedTraits, ?BacktraceFrame &$frame = null): ?DesignPattern
     {
-        $designPatterns ??= $this->getDesignPatternsMatching($usedTraits);
+        $designPatterns = $this->candidateDesignPatterns ?? $this->getDesignPatternsMatching($usedTraits);
 
         if ($designPatterns === []) {
             return null;

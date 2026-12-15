@@ -7,10 +7,13 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Lorisleiva\Actions\ActionManager;
 use Lorisleiva\Actions\ActionRequest;
+use Lorisleiva\Actions\BacktraceFrame;
 use Lorisleiva\Actions\Concerns\AsController;
 use Lorisleiva\Actions\Concerns\AsListener;
 use Lorisleiva\Actions\Concerns\AsObject;
 use Lorisleiva\Actions\Decorators\ControllerDecorator;
+use Lorisleiva\Actions\DesignPatterns\ControllerDesignPattern;
+use Lorisleiva\Actions\DesignPatterns\DesignPattern;
 use Lorisleiva\Actions\Tests\Stubs\OperationRequestedEvent;
 
 class ActionManagerCacheTest
@@ -168,4 +171,42 @@ it('builds the controller decorator through the container so it can be rebound',
         ->assertExactJson(['result' => 5, 'via' => 'controller']);
 
     expect(ActionManagerCacheCustomControllerDecorator::$constructed)->toBe(1);
+});
+
+class ActionManagerCacheLegacySignatureManager extends ActionManager
+{
+    public static int $consulted = 0;
+
+    public function identifyFromBacktrace($usedTraits, ?BacktraceFrame &$frame = null): ?DesignPattern
+    {
+        static::$consulted++;
+
+        return parent::identifyFromBacktrace($usedTraits, $frame);
+    }
+}
+
+class ActionManagerCacheLegacySignatureController
+{
+    use AsController;
+
+    public function authorize(): bool
+    {
+        return false;
+    }
+
+    public function handle(): string
+    {
+        return 'ran';
+    }
+}
+
+it('consults a manager subclass that overrides identifyFromBacktrace with the two parameter signature', function () {
+    ActionManagerCacheLegacySignatureManager::$consulted = 0;
+    app()->scoped(ActionManager::class, fn () => new ActionManagerCacheLegacySignatureManager([new ControllerDesignPattern()]));
+    app()->forgetScopedInstances();
+    Route::post('/action-manager-cache/legacy', ActionManagerCacheLegacySignatureController::class);
+
+    $this->postJson('/action-manager-cache/legacy')->assertForbidden();
+
+    expect(ActionManagerCacheLegacySignatureManager::$consulted)->toBe(1);
 });
