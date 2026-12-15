@@ -36,6 +36,8 @@ class ActionManager
 
     protected int $backtraceLimit = 10;
 
+    protected int $undecoratedDepth = 0;
+
     public function __construct(array $designPatterns = [])
     {
         $this->setDesignPatterns($designPatterns);
@@ -138,11 +140,26 @@ class ActionManager
             $instance = $instance::mock();
         }
 
+        if ($this->undecoratedDepth > 0) {
+            return $instance;
+        }
+
         if (! $designPattern = $this->identifyFromBacktrace($usedTraits, $frame)) {
             return $instance;
         }
 
         return $designPattern->decorate($instance, $frame);
+    }
+
+    public function resolveUndecorated(string $abstract): mixed
+    {
+        $this->undecoratedDepth++;
+
+        try {
+            return app($abstract);
+        } finally {
+            $this->undecoratedDepth--;
+        }
     }
 
     public function identifyFromBacktrace($usedTraits, ?BacktraceFrame &$frame = null): ?DesignPattern

@@ -3,6 +3,7 @@
 namespace Lorisleiva\Actions\Concerns;
 
 use Illuminate\Support\Fluent;
+use Lorisleiva\Actions\ActionManager;
 
 trait AsObject
 {
@@ -11,7 +12,7 @@ trait AsObject
      */
     public static function make()
     {
-        return app(static::class);
+        return app(ActionManager::class)->resolveUndecorated(static::class);
     }
 
     /**
