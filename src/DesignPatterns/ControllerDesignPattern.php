@@ -21,6 +21,9 @@ class ControllerDesignPattern extends DesignPattern
 
     public function decorate($instance, BacktraceFrame $frame)
     {
-        return new ControllerDecorator($instance, $frame->getObject());
+        return app(ControllerDecorator::class, [
+            'action' => $instance,
+            'route' => $frame->getObject(),
+        ]);
     }
 }

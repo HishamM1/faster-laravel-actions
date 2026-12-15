@@ -2,6 +2,7 @@
 
 namespace Lorisleiva\Actions\Tests;
 
+use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Lorisleiva\Actions\ActionManager;
@@ -9,6 +10,7 @@ use Lorisleiva\Actions\ActionRequest;
 use Lorisleiva\Actions\Concerns\AsController;
 use Lorisleiva\Actions\Concerns\AsListener;
 use Lorisleiva\Actions\Concerns\AsObject;
+use Lorisleiva\Actions\Decorators\ControllerDecorator;
 use Lorisleiva\Actions\Tests\Stubs\OperationRequestedEvent;
 
 class ActionManagerCacheTest
@@ -140,4 +142,30 @@ it('keeps wrapping routed actions in the controller decorator after the design p
 
     $this->postJson('/action-manager-cache/guarded-rekeyed', ['left' => 1])->assertForbidden();
     expect(ActionManagerCacheGuardedController::$handled)->toBe(0);
+});
+
+class ActionManagerCacheCustomControllerDecorator extends ControllerDecorator
+{
+    public static int $constructed = 0;
+
+    public function __construct($action, RoutingRoute $route)
+    {
+        static::$constructed++;
+
+        parent::__construct($action, $route);
+    }
+}
+
+it('builds the controller decorator through the container so it can be rebound', function () {
+    ActionManagerCacheCustomControllerDecorator::$constructed = 0;
+    app()->bind(ControllerDecorator::class, fn ($app, array $parameters) => new ActionManagerCacheCustomControllerDecorator(
+        $parameters['action'],
+        $parameters['route'],
+    ));
+
+    $this->postJson('/action-manager-cache/sum', ['left' => 2, 'right' => 3])
+        ->assertOk()
+        ->assertExactJson(['result' => 5, 'via' => 'controller']);
+
+    expect(ActionManagerCacheCustomControllerDecorator::$constructed)->toBe(1);
 });

@@ -23,6 +23,6 @@ class CommandDesignPattern extends DesignPattern
 
     public function decorate($instance, BacktraceFrame $frame)
     {
-        return new CommandDecorator($instance);
+        return app(CommandDecorator::class, ['action' => $instance]);
     }
 }

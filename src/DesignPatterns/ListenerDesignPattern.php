@@ -26,6 +26,6 @@ class ListenerDesignPattern extends DesignPattern
 
     public function decorate($instance, BacktraceFrame $frame)
     {
-        return new ListenerDecorator($instance);
+        return app(ListenerDecorator::class, ['action' => $instance]);
     }
 }
