@@ -177,6 +177,21 @@ class RunWithoutDecorationNestedLeaf
     }
 }
 
+class RunWithoutDecorationEventFiringConstructor
+{
+    use AsObject;
+
+    public function __construct()
+    {
+        Event::dispatch(new OperationRequestedEvent('addition', 1, 2));
+    }
+
+    public function handle(): int
+    {
+        return 1;
+    }
+}
+
 beforeEach(function () {
     Route::post('/run-without-decoration/sum', RunWithoutDecorationTest::class);
 
@@ -320,4 +335,11 @@ it('returns the right result from nested run calls and still decorates routed ac
     $this->postJson('/run-without-decoration/sum', ['left' => 7, 'right' => 8])
         ->assertOk()
         ->assertExactJson(['result' => 15, 'via' => 'controller']);
+});
+
+it('still decorates a different listener resolved by an event while a run action is being constructed', function () {
+    Event::listen(OperationRequestedEvent::class, RunWithoutDecorationListener::class);
+
+    expect(RunWithoutDecorationEventFiringConstructor::run())->toBe(1)
+        ->and(RunWithoutDecorationListener::$calls)->toBe(['asListener']);
 });

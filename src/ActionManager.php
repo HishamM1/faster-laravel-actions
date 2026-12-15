@@ -44,7 +44,8 @@ class ActionManager
 
     protected int $backtraceLimit = 10;
 
-    protected int $undecoratedDepth = 0;
+    /** @var array<class-string, int> */
+    protected static array $undecorated = [];
 
     public function __construct(array $designPatterns = [])
     {
@@ -176,17 +177,18 @@ class ActionManager
 
     public function identifyAndDecorate($instance)
     {
-        $usedTraits = $this->getUsedTraits($instance::class);
+        $class = $instance::class;
+        $usedTraits = $this->getUsedTraits($class);
 
         if (isset($usedTraits[AsFake::class]) && $instance::isFake()) {
             $instance = $instance::mock();
         }
 
-        if ($this->undecoratedDepth > 0) {
+        if (isset(static::$undecorated[$class])) {
             return $instance;
         }
 
-        if (! $designPattern = $this->identifyFromBacktrace($usedTraits, $frame, $this->getDesignPatternsMatchingClass($instance::class, $usedTraits))) {
+        if (! $designPattern = $this->identifyFromBacktrace($usedTraits, $frame, $this->getDesignPatternsMatchingClass($class, $usedTraits))) {
             return $instance;
         }
 
@@ -195,12 +197,14 @@ class ActionManager
 
     public function resolveUndecorated(string $abstract): mixed
     {
-        $this->undecoratedDepth++;
+        static::$undecorated[$abstract] = (static::$undecorated[$abstract] ?? 0) + 1;
 
         try {
             return app($abstract);
         } finally {
-            $this->undecoratedDepth--;
+            if (--static::$undecorated[$abstract] === 0) {
+                unset(static::$undecorated[$abstract]);
+            }
         }
     }
 

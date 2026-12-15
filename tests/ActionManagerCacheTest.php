@@ -99,4 +99,4 @@ it('leaves make undecorated inside a listener closure after the scoped manager i
     app(ActionManager::class)->setBacktraceLimit(50);
 
     assertCachedActionJourney();
-})->skip('Bug: the container extender stays bound to the first ActionManager, whose depth counter resolveUndecorated never increments, so make() falls back to the backtrace scan and returns a ListenerDecorator');
+});
