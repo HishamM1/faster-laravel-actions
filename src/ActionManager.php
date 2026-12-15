@@ -188,6 +188,10 @@ class ActionManager
         }
 
         if (isset(static::$undecorated[$class])) {
+            if (--static::$undecorated[$class] === 0) {
+                unset(static::$undecorated[$class]);
+            }
+
             return $instance;
         }
 
@@ -208,13 +212,16 @@ class ActionManager
 
     public function resolveUndecorated(string $abstract): mixed
     {
-        static::$undecorated[$abstract] = (static::$undecorated[$abstract] ?? 0) + 1;
+        $pending = static::$undecorated[$abstract] ?? 0;
+        static::$undecorated[$abstract] = $pending + 1;
 
         try {
             return app($abstract);
         } finally {
-            if (--static::$undecorated[$abstract] === 0) {
+            if ($pending === 0) {
                 unset(static::$undecorated[$abstract]);
+            } else {
+                static::$undecorated[$abstract] = $pending;
             }
         }
     }

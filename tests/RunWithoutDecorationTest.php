@@ -343,3 +343,24 @@ it('still decorates a different listener resolved by an event while a run action
     expect(RunWithoutDecorationEventFiringConstructor::run())->toBe(1)
         ->and(RunWithoutDecorationListener::$calls)->toBe(['asListener']);
 });
+
+it('decorates a same-class route resolution that happens while make is resolving the action', function () {
+    $controllers = [];
+    $resolved = false;
+    app()->resolving(RunWithoutDecorationTest::class, function () use (&$controllers, &$resolved) {
+        if ($resolved) {
+            return;
+        }
+
+        $resolved = true;
+
+        $route = new \Illuminate\Routing\Route('POST', '/nested', ['uses' => RunWithoutDecorationTest::class . '@asController']);
+        $route->setContainer(app());
+        $controllers[] = $route->getController();
+    });
+
+    $made = RunWithoutDecorationTest::make();
+
+    expect($made)->toBeInstanceOf(RunWithoutDecorationTest::class)
+        ->and($controllers[0])->toBeInstanceOf(\Lorisleiva\Actions\Decorators\ControllerDecorator::class);
+});
