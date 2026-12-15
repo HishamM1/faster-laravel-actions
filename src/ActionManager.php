@@ -32,7 +32,15 @@ class ActionManager
     protected array $extended = [];
 
     /** @var array<class-string, array<string, string>> */
-    protected array $usedTraits = [];
+    protected static array $usedTraits = [];
+
+    /** @var array<string, array<class-string, bool>> */
+    protected static array $shouldExtend = [];
+
+    /** @var array<string, array<class-string, array<int, int>>> */
+    protected static array $matchingDesignPatterns = [];
+
+    protected string $designPatternsKey = '';
 
     protected int $backtraceLimit = 10;
 
@@ -67,6 +75,13 @@ class ActionManager
         static::$debounceJobDecorator = $debounceJobDecoratorClass;
     }
 
+    public static function flush(): void
+    {
+        static::$usedTraits = [];
+        static::$shouldExtend = [];
+        static::$matchingDesignPatterns = [];
+    }
+
     public function setBacktraceLimit(int $backtraceLimit): ActionManager
     {
         $this->backtraceLimit = $backtraceLimit;
@@ -77,6 +92,7 @@ class ActionManager
     public function setDesignPatterns(array $designPatterns): ActionManager
     {
         $this->designPatterns = $designPatterns;
+        $this->refreshDesignPatternsKey();
 
         return $this;
     }
@@ -89,8 +105,30 @@ class ActionManager
     public function registerDesignPattern(DesignPattern $designPattern): ActionManager
     {
         $this->designPatterns[] = $designPattern;
-        
+        $this->refreshDesignPatternsKey();
+
         return $this;
+    }
+
+    protected function refreshDesignPatternsKey(): void
+    {
+        $this->designPatternsKey = implode('|', array_map(
+            fn (DesignPattern $designPattern) => $designPattern->getTrait(),
+            $this->designPatterns
+        ));
+    }
+
+    protected function getUsedTraits(string $class): array
+    {
+        return static::$usedTraits[$class] ??= class_uses_recursive($class);
+    }
+
+    protected function getDesignPatternsMatchingClass(string $class, array $usedTraits): array
+    {
+        $keys = static::$matchingDesignPatterns[$this->designPatternsKey][$class]
+            ??= array_flip(array_keys($this->getDesignPatternsMatching($usedTraits)));
+
+        return array_intersect_key($this->designPatterns, $keys);
     }
 
     public function getDesignPatternsMatching(array $usedTraits): array
@@ -126,15 +164,19 @@ class ActionManager
 
     public function shouldExtend(string $abstract): bool
     {
-        $usedTraits = class_uses_recursive($abstract);
+        if (isset(static::$shouldExtend[$this->designPatternsKey][$abstract])) {
+            return static::$shouldExtend[$this->designPatternsKey][$abstract];
+        }
 
-        return ! empty($this->getDesignPatternsMatching($usedTraits))
+        $usedTraits = $this->getUsedTraits($abstract);
+
+        return static::$shouldExtend[$this->designPatternsKey][$abstract] = ! empty($this->getDesignPatternsMatching($usedTraits))
             || in_array(AsFake::class, $usedTraits);
     }
 
     public function identifyAndDecorate($instance)
     {
-        $usedTraits = $this->usedTraits[$instance::class] ??= class_uses_recursive($instance);
+        $usedTraits = $this->getUsedTraits($instance::class);
 
         if (isset($usedTraits[AsFake::class]) && $instance::isFake()) {
             $instance = $instance::mock();
@@ -144,7 +186,7 @@ class ActionManager
             return $instance;
         }
 
-        if (! $designPattern = $this->identifyFromBacktrace($usedTraits, $frame)) {
+        if (! $designPattern = $this->identifyFromBacktrace($usedTraits, $frame, $this->getDesignPatternsMatchingClass($instance::class, $usedTraits))) {
             return $instance;
         }
 
@@ -162,9 +204,9 @@ class ActionManager
         }
     }
 
-    public function identifyFromBacktrace($usedTraits, ?BacktraceFrame &$frame = null): ?DesignPattern
+    public function identifyFromBacktrace($usedTraits, ?BacktraceFrame &$frame = null, ?array $designPatterns = null): ?DesignPattern
     {
-        $designPatterns = $this->getDesignPatternsMatching($usedTraits);
+        $designPatterns ??= $this->getDesignPatternsMatching($usedTraits);
 
         if ($designPatterns === []) {
             return null;
