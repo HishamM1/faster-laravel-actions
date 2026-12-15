@@ -10,7 +10,7 @@ What it changes:
 
 Behaviour changes:
 
-- Actions resolved through `run()`, `make()`, `runIf()` and `runUnless()` are never wrapped as a controller, listener or command, even when the call happens inside a route, event or command. Resolving the action through the container (`app()`, routes, listeners, commands) is detected as before, including other actions resolved while a `run()` or `make()` is in progress. Faked actions (`AsFake`) are still replaced by their mock.
+- Actions resolved through `run()`, `make()`, `runIf()` and `runUnless()` are never wrapped as a controller, listener or command, even when the call happens inside a route, event or command. Resolving the action through the container (`app()`, routes, listeners, commands) is detected as before, including other actions resolved while a `run()` or `make()` is in progress. Faked actions (`AsFake`) are still replaced by their mock. The bypass matches the class you call `make()` or `run()` on, so when the container binds that class to a different concrete class, the resolved instance is detected as before.
 - The static caches persist across requests and across `ActionManager` instances. Call `ActionManager::flush()` to clear them, for example after changing which traits a class uses.
 - A subclass of `ActionManager` that overrides `getDesignPatternsMatching` or `shouldExtend` shares these caches: the cached result of one manager (keyed by its design patterns) is reused instead of calling the override again for a class it has already seen.
 
