@@ -46,7 +46,7 @@ class ActionManager
 
     protected int $backtraceLimit = 10;
 
-    /** @var array<class-string, int> */
+    /** @var array<int, array<class-string, int>> */
     protected static array $undecorated = [];
 
     public function __construct(array $designPatterns = [])
@@ -187,9 +187,15 @@ class ActionManager
             $instance = $instance::mock();
         }
 
-        if (isset(static::$undecorated[$class])) {
-            if (--static::$undecorated[$class] === 0) {
-                unset(static::$undecorated[$class]);
+        $fiber = static::currentFiberId();
+
+        if (isset(static::$undecorated[$fiber][$class])) {
+            if (--static::$undecorated[$fiber][$class] === 0) {
+                unset(static::$undecorated[$fiber][$class]);
+
+                if (static::$undecorated[$fiber] === []) {
+                    unset(static::$undecorated[$fiber]);
+                }
             }
 
             return $instance;
@@ -210,18 +216,30 @@ class ActionManager
         return $designPattern->decorate($instance, $frame);
     }
 
+    protected static function currentFiberId(): int
+    {
+        $fiber = \Fiber::getCurrent();
+
+        return $fiber === null ? 0 : spl_object_id($fiber);
+    }
+
     public function resolveUndecorated(string $abstract): mixed
     {
-        $pending = static::$undecorated[$abstract] ?? 0;
-        static::$undecorated[$abstract] = $pending + 1;
+        $fiber = static::currentFiberId();
+        $pending = static::$undecorated[$fiber][$abstract] ?? 0;
+        static::$undecorated[$fiber][$abstract] = $pending + 1;
 
         try {
             return app($abstract);
         } finally {
             if ($pending === 0) {
-                unset(static::$undecorated[$abstract]);
+                unset(static::$undecorated[$fiber][$abstract]);
+
+                if ((static::$undecorated[$fiber] ?? []) === []) {
+                    unset(static::$undecorated[$fiber]);
+                }
             } else {
-                static::$undecorated[$abstract] = $pending;
+                static::$undecorated[$fiber][$abstract] = $pending;
             }
         }
     }

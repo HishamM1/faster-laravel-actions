@@ -38,6 +38,32 @@ class RunWithoutDecorationTest
     }
 }
 
+class RunWithoutDecorationFiberAction
+{
+    use AsObject;
+    use AsController;
+
+    public static bool $suspend = false;
+
+    public function __construct()
+    {
+        if (static::$suspend) {
+            static::$suspend = false;
+            \Fiber::suspend();
+        }
+    }
+
+    public function handle(): int
+    {
+        return 1;
+    }
+
+    public function asController(): int
+    {
+        return 1;
+    }
+}
+
 class RunWithoutDecorationOuterController
 {
     use AsController;
@@ -363,4 +389,23 @@ it('decorates a same-class route resolution that happens while make is resolving
 
     expect($made)->toBeInstanceOf(RunWithoutDecorationTest::class)
         ->and($controllers[0])->toBeInstanceOf(\Lorisleiva\Actions\Decorators\ControllerDecorator::class);
+});
+
+it('keeps the undecorated bypass inside the fiber that called make while another fiber resolves a route', function () {
+    RunWithoutDecorationFiberAction::$suspend = true;
+
+    $made = null;
+    $maker = new \Fiber(function () use (&$made) {
+        $made = RunWithoutDecorationFiberAction::make();
+    });
+    $maker->start();
+
+    $route = new \Illuminate\Routing\Route('POST', '/fiber', ['uses' => RunWithoutDecorationFiberAction::class . '@asController']);
+    $route->setContainer(app());
+    $controller = $route->getController();
+
+    $maker->resume();
+
+    expect($controller)->toBeInstanceOf(\Lorisleiva\Actions\Decorators\ControllerDecorator::class)
+        ->and($made)->toBeInstanceOf(RunWithoutDecorationFiberAction::class);
 });
