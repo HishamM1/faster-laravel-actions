@@ -1,15 +1,18 @@
 # Faster Laravel Actions
 
-A performance fork of [lorisleiva/laravel-actions](https://github.com/lorisleiva/laravel-actions), based on upstream 2.13.0. All credit for the package goes to Loris Leiva and its contributors. The public API is unchanged.
+A performance fork of [lorisleiva/laravel-actions](https://github.com/lorisleiva/laravel-actions), based on upstream 2.13.0. All credit for the package goes to Loris Leiva and its contributors. The method signatures are unchanged, but a few behaviours differ, listed below.
 
 What it changes:
 
-- `ActionManager` caches `class_uses_recursive` per manager, skips the backtrace when no design pattern trait matches, reads backtrace frames as arrays and checks the method name before `is_subclass_of`.
+- `ActionManager` caches `class_uses_recursive` in a static array, skips the backtrace when no design pattern trait matches, reads backtrace frames as arrays and checks the method name before `is_subclass_of`.
 - `run()` and `make()` resolve the action without the backtrace detection.
-- Class-only facts (traits used, `shouldExtend`, matching design patterns) are cached in static arrays that survive Octane requests. `ActionManager::flush()` clears them.
-- The controller, listener and command decorators are constructed with `new` instead of through the container.
+- Class-only facts (traits used, `shouldExtend`, matching design patterns) are cached in static arrays that are shared by every `ActionManager` instance and survive Octane requests. `ActionManager::flush()` clears them.
 
-Behaviour change: actions resolved through `run()`, `make()` (and `runIf()`/`runUnless()`) are never wrapped as a controller, listener or command, even when the call happens inside a route, event or command. Resolving the action through the container (`app()`, routes, listeners, commands) is detected as before. Faked actions (`AsFake`) are still replaced by their mock.
+Behaviour changes:
+
+- Actions resolved through `run()`, `make()`, `runIf()` and `runUnless()` are never wrapped as a controller, listener or command, even when the call happens inside a route, event or command. Resolving the action through the container (`app()`, routes, listeners, commands) is detected as before, including other actions resolved while a `run()` or `make()` is in progress. Faked actions (`AsFake`) are still replaced by their mock.
+- The static caches persist across requests and across `ActionManager` instances. Call `ActionManager::flush()` to clear them, for example after changing which traits a class uses.
+- A subclass of `ActionManager` that overrides `getDesignPatternsMatching` or `shouldExtend` shares these caches: the cached result of one manager (keyed by its design patterns) is reused instead of calling the override again for a class it has already seen.
 
 ## Benchmarks
 
@@ -17,11 +20,11 @@ Best of 5 runs of 50,000 calls after 2,000 warm-up calls, PHP 8.5.13, `opcache.e
 
 | Operation | Upstream 2.13.0 | This fork | Speedup |
 | --- | --- | --- | --- |
-| `CheapAction::run(1)` | 23,244 ns | 2,762 ns | 8.4x |
-| `CheapAction::make()` | 20,616 ns | 2,569 ns | 8.0x |
-| `app(CheapAction::class)` | 19,054 ns | 7,042 ns | 2.7x |
-| `new CheapAction` (for scale) | 33 ns | 32 ns | - |
-| `ControllerDecorator::__invoke('handle')` | 47,753 ns | 29,861 ns | 1.6x |
+| `CheapAction::run(1)` | 21,500 ns | 2,645 ns | 8.1x |
+| `CheapAction::make()` | 19,748 ns | 2,509 ns | 7.9x |
+| `app(CheapAction::class)` | 17,983 ns | 6,817 ns | 2.6x |
+| `new CheapAction` (for scale) | 33 ns | 30 ns | - |
+| `ControllerDecorator::__invoke('handle')` | 44,232 ns | 28,963 ns | 1.5x |
 
 Reproduce after `composer install`:
 
