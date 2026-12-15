@@ -100,3 +100,44 @@ it('leaves make undecorated inside a listener closure after the scoped manager i
 
     assertCachedActionJourney();
 });
+
+class ActionManagerCacheGuardedController
+{
+    use AsController;
+
+    public static int $handled = 0;
+
+    public function authorize(): bool
+    {
+        return false;
+    }
+
+    public function rules(): array
+    {
+        return ['left' => ['required']];
+    }
+
+    public function handle(): string
+    {
+        static::$handled++;
+
+        return 'ran';
+    }
+}
+
+it('keeps wrapping routed actions in the controller decorator after the design patterns are re-keyed', function () {
+    Route::post('/action-manager-cache/guarded', ActionManagerCacheGuardedController::class);
+    Route::post('/action-manager-cache/guarded-rekeyed', ActionManagerCacheGuardedController::class);
+    ActionManagerCacheGuardedController::$handled = 0;
+    $manager = app(ActionManager::class);
+
+    $this->postJson('/action-manager-cache/guarded', ['left' => 1])->assertForbidden();
+
+    $manager->setDesignPatterns(array_combine(
+        array_map(fn ($index) => 'pattern' . $index, array_keys($manager->getDesignPatterns())),
+        $manager->getDesignPatterns()
+    ));
+
+    $this->postJson('/action-manager-cache/guarded-rekeyed', ['left' => 1])->assertForbidden();
+    expect(ActionManagerCacheGuardedController::$handled)->toBe(0);
+});

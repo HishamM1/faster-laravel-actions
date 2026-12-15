@@ -114,7 +114,8 @@ class ActionManager
     protected function refreshDesignPatternsKey(): void
     {
         $this->designPatternsKey = implode('|', array_map(
-            fn (DesignPattern $designPattern) => $designPattern->getTrait(),
+            fn ($index, DesignPattern $designPattern) => $index . ':' . $designPattern->getTrait(),
+            array_keys($this->designPatterns),
             $this->designPatterns
         ));
     }
